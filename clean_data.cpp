@@ -1,110 +1,100 @@
+// Tugas Besar AKA - Topik 21 (Data Preprocessing)
+// Kelas: S1IF-13-06 | Dosen: MIH
+// Anggota:
+// - Dhiva Pratista (109082530021)
+// - Sigit Rohmatulloh (109082500185)
+// - Dinar Azzahra Putri Setiadi (109082500176)
+
 #include <iostream>
 #include <fstream>
 #include <sstream>
 #include <vector>
 #include <string>
-#include <algorithm>
 
 using namespace std;
 
+// Parsing baris CSV (menangani tanda kutip pada judul produk)
 vector<string> parseCSVLine(const string& line) {
     vector<string> result;
-    string field;
+    string current;
     bool inQuotes = false;
 
-    for (size_t i = 0; i < line.length(); ++i) {
-        char c = line[i];
+    for (char c : line) {
         if (c == '"') {
             inQuotes = !inQuotes;
         } else if (c == ',' && !inQuotes) {
-            result.push_back(field);
-            field.clear();
+            result.push_back(current);
+            current.clear();
         } else {
-            field += c;
+            current += c;
         }
     }
-    result.push_back(field);
+    result.push_back(current);
     return result;
 }
 
+// Hapus koma dan kutip pada title agar format output CSV tetap rapi
+string sanitizeTitle(string title) {
+    string clean;
+    for (char c : title) {
+        if (c != ',' && c != '"') {
+            clean += c;
+        }
+    }
+    return clean;
+}
+
 int main() {
-    string inputFile = "../data/archive/amazon_products.csv";
-    string outputFile = "../data/amazon_clean_sample.csv";
-    int targetSample = 1000; // Ambil 1.000 sampel produk bersih
+    ifstream inFile("amazon_products.csv");
+    ofstream outFile("amazon_clean_sample.csv");
 
-    ifstream fileIn(inputFile);
-    if (!fileIn.is_open()) {
-        cerr << "Gagal membuka " << inputFile << "! Pastikan jalankan dari folder algoritma." << endl;
+    if (!inFile.is_open()) {
+        cerr << "Error: File amazon_products.csv tidak ditemukan.\n";
         return 1;
     }
 
-    ofstream fileOut(outputFile);
     string line;
+    getline(inFile, line); // lewati header asli
 
-    if (!getline(fileIn, line)) {
-        cerr << "File CSV kosong!" << endl;
-        return 1;
-    }
-
-    vector<string> headers = parseCSVLine(line);
-    int idxTitle = -1, idxStars = -1, idxReviews = -1, idxPrice = -1, idxBought = -1;
-
-    for (int i = 0; i < (int)headers.size(); ++i) {
-        if (headers[i] == "title") idxTitle = i;
-        else if (headers[i] == "stars") idxStars = i;
-        else if (headers[i] == "reviews") idxReviews = i;
-        else if (headers[i] == "price") idxPrice = i;
-        else if (headers[i] == "boughtInLastMonth") idxBought = i;
-    }
-
-    if (idxTitle == -1 || idxStars == -1 || idxReviews == -1) {
-        cerr << "Kolom wajib (title, stars, reviews) tidak ditemukan!" << endl;
-        return 1;
-    }
-
-    fileOut << "title,stars,reviews,price,boughtInLastMonth\n";
+    // Tulis header kolom baru
+    outFile << "title,stars,reviews,price,boughtInLastMonth\n";
 
     int validCount = 0;
-    long long totalRead = 0;
+    const int TARGET_ROWS = 1000;
 
-    while (getline(fileIn, line) && validCount < targetSample) {
-        totalRead++;
+    while (getline(inFile, line) && validCount < TARGET_ROWS) {
         vector<string> cols = parseCSVLine(line);
+        if (cols.size() < 11) continue;
 
-        int maxIdx = max({idxTitle, idxStars, idxReviews, idxPrice, idxBought});
-        if ((int)cols.size() <= maxIdx) continue;
-
-        string title = cols[idxTitle];
-        string starsStr = cols[idxStars];
-        string reviewsStr = cols[idxReviews];
-        string priceStr = (idxPrice != -1) ? cols[idxPrice] : "0";
-        string boughtStr = (idxBought != -1) ? cols[idxBought] : "0";
-
-        if (title.empty() || starsStr.empty() || reviewsStr.empty()) continue;
+        string title = sanitizeTitle(cols[1]);
+        string starsStr = cols[4];
+        string reviewsStr = cols[5];
+        string priceStr = cols[6];
+        string boughtStr = cols[10];
 
         try {
             double stars = stod(starsStr);
-            long long reviews = stoll(reviewsStr);
-            double price = priceStr.empty() ? 0.0 : stod(priceStr);
-            long long bought = boughtStr.empty() ? 0 : stoll(boughtStr);
+            int reviews = stoi(reviewsStr);
+            double price = stod(priceStr);
+            int bought = stoi(boughtStr);
 
-            if (stars <= 0.0 || reviews <= 0) continue;
-
-            for (char& c : title) {
-                if (c == ',' || c == '"' || c == '\n' || c == '\r') c = ' ';
+            // Filter data yang valid saja
+            if (!title.empty() && stars > 0 && reviews > 0 && price > 0) {
+                outFile << title << ","
+                        << stars << ","
+                        << reviews << ","
+                        << price << ","
+                        << bought << "\n";
+                validCount++;
             }
-
-            fileOut << title << "," << stars << "," << reviews << "," << price << "," << bought << "\n";
-            validCount++;
         } catch (...) {
             continue;
         }
     }
 
-    fileIn.close();
-    fileOut.close();
+    inFile.close();
+    outFile.close();
 
-    cout << "Selesai! Membaca " << totalRead << " baris." << endl;
-    cout << "Berhasil menyimpan " << validCount << " data bersih ke: " << outputFile << endl;
+    cout << "Selesai. Berhasil menyimpan " << validCount << " data ke amazon_clean_sample.csv\n";
     return 0;
 }
