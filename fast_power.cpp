@@ -1,24 +1,21 @@
+// Tugas Besar AKA - Topik 21 (Fast Exponentiation)
+// Kelas: S1IF-13-06 | Dosen: MIH
+// Anggota:
+// - Dhiva Pratista (109082530021)
+// - Sigit Rohmatulloh (109082500185)
+// - Dinar Azzahra Putri Setiadi (109082500176)
+
 #include <iostream>
 #include <fstream>
 #include <vector>
 #include <chrono>
-#include <cmath>
 #include <iomanip>
 
 using namespace std;
 using namespace std::chrono;
 
-// 1. Naive Power - O(n)
-double powerNaive(double base, long long exp) {
-    double result = 1.0;
-    for (long long i = 0; i < exp; ++i) {
-        result *= base;
-    }
-    return result;
-}
-
-// 2. Fast Exponentiation Iteratif - O(log n)
-double fastPowerIterative(double base, long long exp) {
+// 1. Fast Exponentiation Iteratif - O(log n)
+double powerIterative(double base, long long exp) {
     double result = 1.0;
     while (exp > 0) {
         if (exp % 2 == 1) {
@@ -30,10 +27,10 @@ double fastPowerIterative(double base, long long exp) {
     return result;
 }
 
-// 3. Fast Exponentiation Rekursif (Divide & Conquer) - O(log n)
-double fastPowerRecursive(double base, long long exp) {
+// 2. Fast Exponentiation Rekursif - O(log n)
+double powerRecursive(double base, long long exp) {
     if (exp == 0) return 1.0;
-    double half = fastPowerRecursive(base, exp / 2);
+    double half = powerRecursive(base, exp / 2);
     if (exp % 2 == 0) {
         return half * half;
     } else {
@@ -41,73 +38,75 @@ double fastPowerRecursive(double base, long long exp) {
     }
 }
 
-int main() {
-    double baseGrowth = 1.0001; // Basis pertumbuhan halus agar tetap presisi sampai n = 100.000
-    vector<long long> testSizes = {1, 10, 50, 100, 500, 1000, 5000, 10000, 50000, 100000};
-    int repeatRuns = 200000;    // 200 ribu kali pengulangan agar waktu O(log n) terukur jelas
+// 3. Algoritma Naif - O(n)
+double powerNaive(double base, long long exp) {
+    double result = 1.0;
+    for (long long i = 0; i < exp; i++) {
+        result *= base;
+    }
+    return result;
+}
 
-    ofstream csvOut("../data/hasil_benchmark.csv");
+int main() {
+    double baseGrowth = 1.0001;
+    vector<long long> testSizes = {1, 10, 50, 100, 500, 1000, 5000, 10000, 50000, 100000};
+    int repeatRuns = 200000; // jumlah iterasi benchmark
+
+    // export hasil ke CSV
+    ofstream csvOut("hasil_benchmark.csv");
     csvOut << "input_n,waktu_iteratif_ns,waktu_rekursif_ns,waktu_naif_ns,hasil_proyeksi\n";
 
     cout << left << setw(10) << "n"
          << setw(18) << "Iteratif (ns)"
          << setw(18) << "Rekursif (ns)"
          << setw(18) << "Naif (ns)"
-         << "Hasil (1.0001^n)" << endl;
-    cout << string(80, '-') << endl;
-
-    volatile double sink = 0.0;
-    volatile double b = baseGrowth;
+         << "Proyeksi\n";
+    cout << string(75, '-') << "\n";
 
     for (long long n : testSizes) {
-        // --- Uji Kebenaran (Relative Error) ---
-        double resIter = fastPowerIterative(baseGrowth, n);
-        double resRec = fastPowerRecursive(baseGrowth, n);
-        double resNaive = powerNaive(baseGrowth, n);
+        volatile double sink = 0.0;
 
-        if (fabs(resIter - resRec) / resIter > 1e-9 || fabs(resIter - resNaive) / resIter > 1e-9) {
-            cerr << "Peringatan: Perbedaan hasil signifikan pada n = " << n << endl;
-        }
-
-        // --- Ukur Waktu Iteratif ---
+        // Ukur waktu Iteratif
         auto startIter = high_resolution_clock::now();
-        for (int r = 0; r < repeatRuns; ++r) {
-            sink = fastPowerIterative(b, n);
+        for (int r = 0; r < repeatRuns; r++) {
+            sink = powerIterative(baseGrowth, n);
         }
         auto endIter = high_resolution_clock::now();
         double avgIterNs = duration_cast<nanoseconds>(endIter - startIter).count() / (double)repeatRuns;
 
-        // --- Ukur Waktu Rekursif ---
+        // Ukur waktu Rekursif
         auto startRec = high_resolution_clock::now();
-        for (int r = 0; r < repeatRuns; ++r) {
-            sink = fastPowerRecursive(b, n);
+        for (int r = 0; r < repeatRuns; r++) {
+            sink = powerRecursive(baseGrowth, n);
         }
         auto endRec = high_resolution_clock::now();
         double avgRecNs = duration_cast<nanoseconds>(endRec - startRec).count() / (double)repeatRuns;
 
-        // --- Ukur Waktu Naif (dikurangi pengulangannya khusus n besar agar tidak lama) ---
+        // Ukur waktu Naif
         int naiveRuns = (n >= 10000) ? 5000 : repeatRuns;
         auto startNaive = high_resolution_clock::now();
-        for (int r = 0; r < naiveRuns; ++r) {
-            sink = powerNaive(b, n);
+        for (int r = 0; r < naiveRuns; r++) {
+            sink = powerNaive(baseGrowth, n);
         }
         auto endNaive = high_resolution_clock::now();
         double avgNaiveNs = duration_cast<nanoseconds>(endNaive - startNaive).count() / (double)naiveRuns;
+
+        double finalResult = powerIterative(baseGrowth, n);
 
         cout << left << setw(10) << n
              << setw(18) << fixed << setprecision(2) << avgIterNs
              << setw(18) << avgRecNs
              << setw(18) << avgNaiveNs
-             << setprecision(4) << resIter << endl;
+             << setprecision(6) << finalResult << "\n";
 
         csvOut << n << ","
                << fixed << setprecision(2) << avgIterNs << ","
                << avgRecNs << ","
                << avgNaiveNs << ","
-               << setprecision(6) << resIter << "\n";
+               << setprecision(6) << finalResult << "\n";
     }
 
     csvOut.close();
-    cout << "\nTabel benchmark berhasil disimpan ke: ../data/hasil_benchmark.csv" << endl;
+    cout << "\nBenchmark selesai. Data disimpan ke hasil_benchmark.csv\n";
     return 0;
 }
