@@ -7,9 +7,9 @@
 
 #include <iostream>
 #include <fstream>
-#include <sstream>
 #include <vector>
 #include <string>
+#include <random>
 
 using namespace std;
 
@@ -19,82 +19,83 @@ vector<string> parseCSVLine(const string& line) {
     string current;
     bool inQuotes = false;
 
-    for (char c : line) {
+    for (size_t i = 0; i < line.size(); i++) {
+        char c = line[i];
         if (c == '"') {
-            inQuotes = !inQuotes;
+            if (inQuotes && i + 1 < line.size() && line[i + 1] == '"') { current += '"'; i++; } // "" = kutip literal
+            else inQuotes = !inQuotes;
         } else if (c == ',' && !inQuotes) {
             result.push_back(current);
             current.clear();
-        } else {
-            current += c;
-        }
+        } else current += c;
     }
     result.push_back(current);
     return result;
 }
 
 // Hapus koma dan kutip pada title agar format output CSV tetap rapi
-string sanitizeTitle(string title) {
+string sanitizeTitle(const string& title) {
     string clean;
+    bool lastSpace = true;
     for (char c : title) {
-        if (c != ',' && c != '"') {
-            clean += c;
-        }
+        if (c == ',' || c == '"') continue;
+        if (c == ' ') { if (lastSpace) continue; lastSpace = true; }
+        else lastSpace = false;
+        clean += c;
     }
+    while (!clean.empty() && clean.back() == ' ') clean.pop_back();
     return clean;
 }
+
 
 int main() {
     ifstream inFile("amazon_products.csv");
     ofstream outFile("amazon_clean_sample.csv");
-
     if (!inFile.is_open()) {
         cerr << "Error: File amazon_products.csv tidak ditemukan.\n";
         return 1;
     }
 
+    const size_t TARGET_ROWS = 1000;
+    mt19937 rng(42); // seed tetap agar sampel dapat direproduksi
+    vector<string> reservoir;
+    size_t validSeen = 0;
+
     string line;
-    getline(inFile, line); // lewati header asli
+    getline(inFile, line); // lewati header: asin,title,imgUrl,productURL,stars,reviews,price,listPrice,category_id,isBestSeller,boughtInLastMonth
 
-    // Tulis header kolom baru
-    outFile << "title,stars,reviews,price,boughtInLastMonth\n";
-
-    int validCount = 0;
-    const int TARGET_ROWS = 1000;
-
-    while (getline(inFile, line) && validCount < TARGET_ROWS) {
+    while (getline(inFile, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         vector<string> cols = parseCSVLine(line);
         if (cols.size() < 11) continue;
-
-        string title = sanitizeTitle(cols[1]);
-        string starsStr = cols[4];
-        string reviewsStr = cols[5];
-        string priceStr = cols[6];
-        string boughtStr = cols[10];
-
         try {
-            double stars = stod(starsStr);
-            int reviews = stoi(reviewsStr);
-            double price = stod(priceStr);
-            int bought = stoi(boughtStr);
+            string title = sanitizeTitle(cols[1]);
+            double stars = stod(cols[4]);
+            long long reviews = stoll(cols[5]);
+            double price = stod(cols[6]);
+            long long bought = stoll(cols[10]);
+            string category = cols[8];
+            if (title.empty() || stars <= 0 || reviews <= 0 || price <= 0 || bought <= 0) continue;
 
-            // Filter data yang valid saja
-            if (!title.empty() && stars > 0 && reviews > 0 && price > 0) {
-                outFile << title << ","
-                        << stars << ","
-                        << reviews << ","
-                        << price << ","
-                        << bought << "\n";
-                validCount++;
+            string row = title + "," + to_string(stars).substr(0, 3) + "," + to_string(reviews) + "," +
+                         to_string(price).substr(0, to_string(price).find('.') + 3) + "," +
+                         to_string(bought) + "," + category;
+            // Reservoir sampling: setiap baris valid punya peluang sama masuk sampel
+            if (reservoir.size() < TARGET_ROWS) reservoir.push_back(row);
+            else {
+                size_t j = uniform_int_distribution<size_t>(0, validSeen)(rng);
+                if (j < TARGET_ROWS) reservoir[j] = row;
             }
-        } catch (...) {
-            continue;
-        }
+            validSeen++;
+        } catch (...) { continue; }
     }
 
-    inFile.close();
-    outFile.close();
+    outFile << "title,stars,reviews,price,boughtInLastMonth,category_id\n";
+    for (const string& r : reservoir) outFile << r << "\n";
 
-    cout << "Selesai. Berhasil menyimpan " << validCount << " data ke amazon_clean_sample.csv\n";
+    cout << "Baris valid diperiksa: " << validSeen << "\n";
+    cout << "Disimpan " << reservoir.size() << " data acak ke amazon_clean_sample.csv\n";
+    return 0;
+}
     return 0;
 }
